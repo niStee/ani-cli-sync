@@ -207,10 +207,11 @@ def prepare_menu_env(
     if target_title:
         env["ANI_CLI_SYNC_TARGET_TITLE"] = target_title
 
-    current_path = env.get("PATH", "")
-    bin_dir_str = str(bin_dir)
-    if bin_dir_str not in current_path.split(os.pathsep):
-        env["PATH"] = f"{bin_dir_str}{os.pathsep}{current_path}" if current_path else bin_dir_str
+    home = Path(env.get("HOME") or Path.home())
+    preferred_paths = (str(bin_dir), str(home / ".local" / "bin"))
+    current_paths = env.get("PATH", "").split(os.pathsep)
+    path_entries = list(dict.fromkeys(path for path in (*preferred_paths, *current_paths) if path))
+    env["PATH"] = os.pathsep.join(path_entries)
 
     return env
 

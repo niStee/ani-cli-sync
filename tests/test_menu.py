@@ -108,16 +108,19 @@ class TestMenuHelperEnvironment(unittest.TestCase):
     def test_prepare_menu_env(self):
         with tempfile.TemporaryDirectory() as td:
             cache_dir = Path(td)
+            home_dir = cache_dir / "home"
+            home_dir.mkdir()
             env = prepare_menu_env(
                 target_title="High School DxD",
                 uncensored=True,
-                base_env={"PATH": "/usr/bin:/bin"},
+                base_env={"HOME": str(home_dir), "PATH": "/usr/bin:/bin"},
                 cache_dir=cache_dir,
             )
             self.assertIn("ANI_CLI_MENU", env)
             self.assertEqual(env["ANI_CLI_SYNC_TARGET_TITLE"], "High School DxD")
             self.assertEqual(env["ANI_CLI_SYNC_UNCENSORED"], "1")
             self.assertTrue(env["PATH"].startswith(str(cache_dir)))
+            self.assertIn(str(home_dir / ".local" / "bin"), env["PATH"].split(os.pathsep))
 
 
 class TestEmbeddedSelectorEquivalence(unittest.TestCase):

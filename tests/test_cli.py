@@ -1196,6 +1196,9 @@ class TestSequelHelpers(unittest.TestCase):
             unittest.mock.patch("ani_cli_sync.subtitles.prefetch_next_episode"),
             unittest.mock.patch.object(cli_module, "update_progress", mock_update),
             unittest.mock.patch.object(cli_module.subprocess, "run", mock_subproc),
+            unittest.mock.patch.object(
+                cli_module, "prepare_menu_env", return_value={"PATH": "/home/test/.local/bin"}
+            ) as mock_menu_env,
             unittest.mock.patch("builtins.input", return_value="q"),
             unittest.mock.patch.object(cli_module.time, "time", side_effect=[0.0, 700.0]),
         ):
@@ -1204,6 +1207,8 @@ class TestSequelHelpers(unittest.TestCase):
         self.assertTrue(mock_subproc.called)
         called_cmd = mock_subproc.call_args[0][0]
         self.assertEqual(called_cmd[0], "mpv")
+        self.assertEqual(mock_subproc.call_args.kwargs["env"], mock_menu_env.return_value)
+        mock_menu_env.assert_called_once_with(target_title="Show", uncensored=True)
         self.assertIn("--sub-file=/cache/de.vtt", called_cmd)
         self.assertIn("--sub-file=/cache/zh.vtt", called_cmd)
         self.assertIn("--sid=1", called_cmd)
@@ -1786,12 +1791,20 @@ class TestWatchNativeDelegation(unittest.TestCase):
             unittest.mock.patch.object(cli_module, "get_viewer") as mock_viewer,
             unittest.mock.patch.object(cli_module, "get_watching_list") as mock_list,
             unittest.mock.patch.object(cli_module, "update_progress") as mock_update,
+            unittest.mock.patch.object(
+                cli_module, "prepare_menu_env", return_value={"PATH": "/home/test/.local/bin"}
+            ) as mock_menu_env,
             unittest.mock.patch.object(cli_module.subprocess, "run") as mock_run,
             contextlib.redirect_stdout(io.StringIO()),
         ):
             cli_module.cmd_watch()
 
-        mock_run.assert_called_once_with(["ani-cli", "--skip"], check=False)
+        mock_run.assert_called_once_with(
+            ["ani-cli", "--skip"],
+            env=mock_menu_env.return_value,
+            check=False,
+        )
+        mock_menu_env.assert_called_once_with(target_title=None, uncensored=True)
         mock_viewer.assert_not_called()
         mock_list.assert_not_called()
         mock_update.assert_not_called()
@@ -1805,13 +1818,21 @@ class TestWatchNativeDelegation(unittest.TestCase):
             unittest.mock.patch.object(cli_module, "get_watching_list", return_value=[]),
             unittest.mock.patch.object(cli_module, "search_anime") as mock_search,
             unittest.mock.patch.object(cli_module, "update_progress") as mock_update,
+            unittest.mock.patch.object(
+                cli_module, "prepare_menu_env", return_value={"PATH": "/home/test/.local/bin"}
+            ) as mock_menu_env,
             unittest.mock.patch.object(cli_module.subprocess, "run") as mock_run,
             unittest.mock.patch("builtins.input", return_value=""),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             cli_module.cmd_watch()
 
-        mock_run.assert_called_once_with(["ani-cli", "--skip"], check=False)
+        mock_run.assert_called_once_with(
+            ["ani-cli", "--skip"],
+            env=mock_menu_env.return_value,
+            check=False,
+        )
+        mock_menu_env.assert_called_once_with(target_title=None, uncensored=True)
         mock_search.assert_not_called()
         mock_update.assert_not_called()
 

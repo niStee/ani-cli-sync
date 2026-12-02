@@ -154,6 +154,25 @@ class TestStreamInfoResolution(unittest.TestCase):
         self.assertEqual(info.outro_skip, (1345.0, 1435.0))
 
     @patch("ani_cli_sync.subtitles.subprocess.run")
+    def test_resolve_stream_info_without_optional_json_metadata(self, mock_run):
+        mock_run.return_value = MagicMock(
+            returncode=0,
+            stdout=(
+                "All links:\n1080 >https://stream.example/1080/index.m3u8\n"
+                "Selected link:\nhttps://stream.example/1080/index.m3u8\n"
+                "Audio:\n\nSubtitles:\n\n"
+            ),
+        )
+
+        info = resolve_stream_info("Show", 1)
+
+        self.assertIsNotNone(info)
+        self.assertEqual(info.video_link, "https://stream.example/1080/index.m3u8")
+        self.assertEqual(info.subtitles, [])
+        self.assertIsNone(info.intro_skip)
+        self.assertIsNone(info.outro_skip)
+
+    @patch("ani_cli_sync.subtitles.subprocess.run")
     def test_resolve_stream_info_failure(self, mock_run):
         mock_run.return_value = MagicMock(returncode=1, stdout="")
         info = resolve_stream_info("Nonexistent", 1)

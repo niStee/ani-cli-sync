@@ -1165,7 +1165,11 @@ def cmd_watch(
             args.extend(["-q", quality])
         # check=False: ani-cli's exit code is not the caller's contract here.
         # The watch loop reconciles progress from AniList, not from the player.
-        subprocess.run(args, check=False)
+        subprocess.run(
+            args,
+            env=prepare_menu_env(target_title=query, uncensored=uncensored),
+            check=False,
+        )
         return
 
     viewer = get_viewer(token)
@@ -1180,7 +1184,11 @@ def cmd_watch(
             cmd.append("--dub")
         if quality:
             cmd.extend(["-q", quality])
-        subprocess.run(cmd, check=False)
+        subprocess.run(
+            cmd,
+            env=prepare_menu_env(target_title=query, uncensored=uncensored),
+            check=False,
+        )
         return
 
     # Build fzf menu options
@@ -1406,7 +1414,11 @@ def cmd_watch(
             t_start = time.time()
             # nosec B603
             # nosemgrep
-            ret = subprocess.run(cmd, check=False)  # nosec B603 # nosemgrep
+            ret = subprocess.run(
+                cmd,
+                env=prepare_menu_env(target_title=search_arg, uncensored=uncensored),
+                check=False,
+            )  # nosec B603 # nosemgrep
             elapsed = time.time() - t_start
 
         # A non-zero exit already means "the user closed the player"; the probe only
