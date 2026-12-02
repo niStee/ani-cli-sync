@@ -248,10 +248,16 @@ def resolve_stream_info(
             return None
         video_link = video_match.group(1).strip()
 
-        json_match = re.search(r"JSON:\s*\n(\{.*\})", output, re.DOTALL)
-        if not json_match:
-            return None
-        json_data = json.loads(json_match.group(1).strip())
+        json_match = re.search(r"JSON:\s*(\{.*\})", output, re.DOTALL)
+        json_data: dict[str, Any] = {}
+        if json_match:
+            try:
+                parsed_json = json.loads(json_match.group(1).strip())
+            except json.JSONDecodeError as exc:
+                logger.debug("Failed to parse optional ani-cli debug metadata: %s", exc)
+            else:
+                if isinstance(parsed_json, dict):
+                    json_data = parsed_json
 
         subtitles = json_data.get("subtitles") or []
         refr = "https://zokoanime.video/"
