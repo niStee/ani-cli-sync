@@ -211,24 +211,27 @@ class TestEmbeddedSelectorEquivalence(unittest.TestCase):
         for lines in self.FIXTURE_LINES:
             for target in self.TARGETS:
                 for uncensored in (True, False):
-                    with self.subTest(lines=lines, target=target, uncensored=uncensored):
-                        self.assertEqual(
-                            embedded_select(lines, target_title=target, uncensored=uncensored),
-                            select_candidate(lines, target_title=target, uncensored=uncensored),
-                        )
-
-    def test_embedded_helper_rejects_unmatched_strict_target(self):
-        from ani_cli_sync.menu import _HELPER_SCRIPT_CODE
-
-        namespace: dict = {}
-        exec(_HELPER_SCRIPT_CODE, namespace)  # noqa: S102 - testing the shipped helper source
-        self.assertIsNone(
-            namespace["select_candidate"](
-                ["1 Nidome no Jinsei wo Isekai de"],
-                "Harem in the Labyrinth of Another World",
-                strict_target_title=True,
-            )
-        )
+                    for strict_target_title in (False, True):
+                        with self.subTest(
+                            lines=lines,
+                            target=target,
+                            uncensored=uncensored,
+                            strict_target_title=strict_target_title,
+                        ):
+                            self.assertEqual(
+                                embedded_select(
+                                    lines,
+                                    target_title=target,
+                                    uncensored=uncensored,
+                                    strict_target_title=strict_target_title,
+                                ),
+                                select_candidate(
+                                    lines,
+                                    target_title=target,
+                                    uncensored=uncensored,
+                                    strict_target_title=strict_target_title,
+                                ),
+                            )
 
 
 class TestSubstringGroupSelection(unittest.TestCase):
