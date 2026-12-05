@@ -87,6 +87,34 @@ class TestMenuSelector(unittest.TestCase):
         selected = select_candidate(lines, target_title="Shinmai Maou no Keiyakusha", uncensored=True)
         self.assertEqual(selected, "2 The Testament of Sister New Devil (Uncensored)")
 
+    def test_strict_target_title_rejects_unmatched_candidates(self):
+        lines = [
+            "1 Nidome no Jinsei wo Isekai de",
+            "2 I Got a Cheat Skill in Another World",
+        ]
+        self.assertIsNone(
+            select_candidate(
+                lines,
+                target_title="Harem in the Labyrinth of Another World",
+                strict_target_title=True,
+            )
+        )
+
+    def test_strict_target_title_accepts_matching_release_variant(self):
+        lines = [
+            "1 Harem in the Labyrinth of Another World",
+            "2 Harem in the Labyrinth of Another World (Uncensored)",
+        ]
+        self.assertEqual(
+            select_candidate(
+                lines,
+                target_title="Harem in the Labyrinth of Another World",
+                uncensored=True,
+                strict_target_title=True,
+            ),
+            "2 Harem in the Labyrinth of Another World (Uncensored)",
+        )
+
     def test_select_empty_or_single_candidate(self):
         self.assertIsNone(select_candidate([]))
         self.assertEqual(select_candidate(["1 Solo Leveling"]), "1 Solo Leveling")
@@ -118,6 +146,16 @@ class TestMenuHelperEnvironment(unittest.TestCase):
             self.assertEqual(env["ANI_CLI_SYNC_TARGET_TITLE"], "High School DxD")
             self.assertEqual(env["ANI_CLI_SYNC_UNCENSORED"], "1")
             self.assertTrue(env["PATH"].startswith(str(cache_dir)))
+
+    def test_prepare_menu_env_requires_target_match_when_requested(self):
+        with tempfile.TemporaryDirectory() as td:
+            env = prepare_menu_env(
+                target_title="Harem in the Labyrinth of Another World",
+                strict_target_title=True,
+                base_env={"PATH": "/usr/bin:/bin"},
+                cache_dir=Path(td),
+            )
+        self.assertEqual(env["ANI_CLI_SYNC_STRICT_TARGET_TITLE"], "1")
 
 
 class TestEmbeddedSelectorEquivalence(unittest.TestCase):
@@ -178,6 +216,19 @@ class TestEmbeddedSelectorEquivalence(unittest.TestCase):
                             embedded_select(lines, target_title=target, uncensored=uncensored),
                             select_candidate(lines, target_title=target, uncensored=uncensored),
                         )
+
+    def test_embedded_helper_rejects_unmatched_strict_target(self):
+        from ani_cli_sync.menu import _HELPER_SCRIPT_CODE
+
+        namespace: dict = {}
+        exec(_HELPER_SCRIPT_CODE, namespace)  # noqa: S102 - testing the shipped helper source
+        self.assertIsNone(
+            namespace["select_candidate"](
+                ["1 Nidome no Jinsei wo Isekai de"],
+                "Harem in the Labyrinth of Another World",
+                strict_target_title=True,
+            )
+        )
 
 
 class TestSubstringGroupSelection(unittest.TestCase):

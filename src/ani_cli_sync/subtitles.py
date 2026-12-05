@@ -210,6 +210,8 @@ def resolve_stream_info(
     quality: str | None = None,
     dub: bool = False,
     uncensored: bool | None = None,
+    target_title: str | None = None,
+    strict_title_match: bool = False,
 ) -> StreamInfo | None:
     """Extract stream links, referrer, subtitles, and skip times using ani-cli debug mode."""
     if uncensored is None:
@@ -219,7 +221,11 @@ def resolve_stream_info(
             "yes",
         )
 
-    env = prepare_menu_env(target_title=search_arg, uncensored=uncensored)
+    env = prepare_menu_env(
+        target_title=target_title or search_arg,
+        uncensored=uncensored,
+        strict_target_title=strict_title_match,
+    )
     env["ANI_CLI_PLAYER"] = "debug"
     cmd = ["ani-cli", "-e", str(ep_no), search_arg]
     if dub:

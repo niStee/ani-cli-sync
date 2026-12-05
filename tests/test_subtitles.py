@@ -203,6 +203,30 @@ class TestStreamInfoResolution(unittest.TestCase):
         called_env = mock_run.call_args[1].get("env", {})
         self.assertEqual(called_env.get("ANI_CLI_SYNC_UNCENSORED"), "0")
 
+    @patch("ani_cli_sync.subtitles.subprocess.run")
+    def test_resolve_stream_info_supports_strict_alternate_title_match(self, mock_run):
+        mock_run.return_value = MagicMock(
+            returncode=0,
+            stdout=(
+                "Selected link:\nhttps://stream.example/1080/index.m3u8\n"
+                'JSON:{"subtitles":[]}\n'
+            ),
+        )
+
+        resolve_stream_info(
+            "Isekai Meikyuu de Harem wo",
+            1,
+            target_title="Harem in the Labyrinth of Another World",
+            strict_title_match=True,
+        )
+
+        called_env = mock_run.call_args.kwargs["env"]
+        self.assertEqual(
+            called_env["ANI_CLI_SYNC_TARGET_TITLE"],
+            "Harem in the Labyrinth of Another World",
+        )
+        self.assertEqual(called_env["ANI_CLI_SYNC_STRICT_TARGET_TITLE"], "1")
+
 
 class TestMPVCommandBuilder(unittest.TestCase):
     def test_build_mpv_command(self):
