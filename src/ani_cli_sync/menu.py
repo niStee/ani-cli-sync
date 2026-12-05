@@ -24,6 +24,7 @@ def select_candidate(
     lines: list[str],
     target_title: str | None = None,
     uncensored: bool = True,
+    strict_target_title: bool = False,
 ) -> str | None:
     """Select the best candidate line from an ani-cli menu listing.
 
@@ -31,6 +32,7 @@ def select_candidate(
         lines: List of candidate lines output by ani-cli menu (e.g. "1 High School DxD").
         target_title: Optional title of the anime to match against.
         uncensored: Whether to prioritize uncensored/AT-X/Blu-ray cuts.
+        strict_target_title: Reject results when no candidate title matches.
 
     Returns:
         The full selected line or None if lines is empty.
@@ -63,6 +65,8 @@ def select_candidate(
             sub = [c for c in candidates if clean_target in clean_title(c[1])]
             if sub:
                 matched = sub
+            elif strict_target_title:
+                return None
             else:
                 # 3. Target might be romaji while candidates are English (or vice versa).
                 # Group candidates matching the base title of candidate 0.
@@ -104,7 +108,7 @@ def clean_title(title: str) -> str:
     cleaned = re.sub(r"[^\\w\\s-]", "", cleaned)
     return re.sub(r"\\s+", " ", cleaned).strip().lower()
 
-def select_candidate(lines, target_title=None, uncensored=True):
+def select_candidate(lines, target_title=None, uncensored=True, strict_target_title=False):
     non_empty = [l.strip() for l in lines if l.strip()]
     if not non_empty:
         return None
@@ -130,6 +134,8 @@ def select_candidate(lines, target_title=None, uncensored=True):
             sub = [c for c in candidates if clean_target in clean_title(c[1])]
             if sub:
                 matched = sub
+            elif strict_target_title:
+                return None
             else:
                 c0_clean = clean_title(candidates[0][1])
                 siblings = [c for c in candidates if clean_title(c[1]) == c0_clean]
@@ -155,8 +161,14 @@ def select_candidate(lines, target_title=None, uncensored=True):
 def main():
     target = os.environ.get("ANI_CLI_SYNC_TARGET_TITLE")
     uncensored = os.environ.get("ANI_CLI_SYNC_UNCENSORED", "1").lower() in ("1", "true", "yes")
+    strict_target_title = os.environ.get("ANI_CLI_SYNC_STRICT_TARGET_TITLE", "0").lower() in ("1", "true", "yes")
     lines = sys.stdin.read().splitlines()
-    selected = select_candidate(lines, target_title=target, uncensored=uncensored)
+    selected = select_candidate(
+        lines,
+        target_title=target,
+        uncensored=uncensored,
+        strict_target_title=strict_target_title,
+    )
     if selected:
         print(selected)
 
@@ -197,6 +209,7 @@ def prepare_menu_env(
     uncensored: bool = True,
     base_env: dict[str, str] | None = None,
     cache_dir: Path | None = None,
+    strict_target_title: bool = False,
 ) -> dict[str, str]:
     """Prepare environment variables for running ani-cli with automated menu selection."""
     env = dict(base_env or os.environ)
@@ -204,6 +217,7 @@ def prepare_menu_env(
 
     env["ANI_CLI_MENU"] = str(script_path)
     env["ANI_CLI_SYNC_UNCENSORED"] = "1" if uncensored else "0"
+    env["ANI_CLI_SYNC_STRICT_TARGET_TITLE"] = "1" if strict_target_title else "0"
     if target_title:
         env["ANI_CLI_SYNC_TARGET_TITLE"] = target_title
 
@@ -219,8 +233,14 @@ def main() -> None:
     """CLI entrypoint when invoked as a standalone menu selector."""
     target = os.environ.get("ANI_CLI_SYNC_TARGET_TITLE")
     uncensored = os.environ.get("ANI_CLI_SYNC_UNCENSORED", "1").lower() in ("1", "true", "yes")
+    strict_target_title = os.environ.get("ANI_CLI_SYNC_STRICT_TARGET_TITLE", "0").lower() in ("1", "true", "yes")
     lines = sys.stdin.read().splitlines()
-    selected = select_candidate(lines, target_title=target, uncensored=uncensored)
+    selected = select_candidate(
+        lines,
+        target_title=target,
+        uncensored=uncensored,
+        strict_target_title=strict_target_title,
+    )
     if selected:
         print(selected)
 

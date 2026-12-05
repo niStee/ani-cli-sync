@@ -1209,6 +1209,154 @@ class TestSequelHelpers(unittest.TestCase):
         self.assertIn("--sid=1", called_cmd)
         self.assertIn("--secondary-sid=2", called_cmd)
 
+    def test_cmd_watch_retries_english_title_after_romaji_miss(self):
+        import ani_cli_sync.cli as cli_module
+        from ani_cli_sync.subtitles import StreamInfo, SubtitlePlan
+
+        mock_update = unittest.mock.MagicMock()
+        mock_resolve = unittest.mock.MagicMock(
+            side_effect=[
+                None,
+                StreamInfo(
+                    video_link="https://stream.example/1080/index.m3u8",
+                    referrer="https://zokoanime.video/",
+                    subtitles=[],
+                    intro_skip=None,
+                    outro_skip=None,
+                ),
+            ]
+        )
+        mock_subproc = unittest.mock.MagicMock(return_value=unittest.mock.MagicMock(returncode=1))
+        mock_plan = SubtitlePlan(sub_files=[])
+
+        with (
+            unittest.mock.patch.object(cli_module, "get_token", return_value="tok"),
+            unittest.mock.patch.object(cli_module, "get_viewer", return_value={"id": 42, "name": "nils"}),
+            unittest.mock.patch.object(
+                cli_module,
+                "get_watching_list",
+                return_value=[
+                    {
+                        "id": 1,
+                        "mediaId": 100,
+                        "progress": 0,
+                        "media": {
+                            "title": {
+                                "english": "Harem in the Labyrinth of Another World",
+                                "romaji": "Isekai Meikyuu de Harem wo",
+                            },
+                            "episodes": 12,
+                        },
+                    }
+                ],
+            ),
+            unittest.mock.patch.object(cli_module, "compute_prequel_offset", return_value=None),
+            unittest.mock.patch("ani_cli_sync.subtitles.resolve_stream_info", mock_resolve),
+            unittest.mock.patch("ani_cli_sync.subtitles.prepare_subtitles", return_value=mock_plan),
+            unittest.mock.patch("ani_cli_sync.subtitles.prefetch_next_episode"),
+            unittest.mock.patch.object(cli_module, "update_progress", mock_update),
+            unittest.mock.patch.object(cli_module.subprocess, "run", mock_subproc),
+            unittest.mock.patch.object(cli_module, "prepare_menu_env", return_value={"PATH": "/usr/bin"}),
+            unittest.mock.patch.object(cli_module.time, "time", side_effect=[0.0, 1.0]),
+        ):
+            cli_module.cmd_watch(query="Isekai Meikyuu de Harem wo")
+
+        self.assertEqual(mock_resolve.call_count, 2)
+        self.assertEqual(mock_resolve.call_args_list[0].args[:2], ("Isekai Meikyuu de Harem wo", 1))
+        self.assertEqual(
+            mock_resolve.call_args_list[0].kwargs["target_title"],
+            "Harem in the Labyrinth of Another World",
+        )
+        self.assertTrue(mock_resolve.call_args_list[0].kwargs["strict_title_match"])
+        self.assertEqual(
+            mock_resolve.call_args_list[1].args[:2],
+            ("Harem in the Labyrinth of Another World", 1),
+        )
+        self.assertTrue(mock_resolve.call_args_list[1].kwargs["strict_title_match"])
+        self.assertEqual(mock_subproc.call_args.args[0][0], "mpv")
+        self.assertFalse(mock_update.called)
+
+    def test_cmd_watch_does_not_retry_identical_english_title(self):
+        import ani_cli_sync.cli as cli_module
+
+        mock_resolve = unittest.mock.MagicMock(return_value=None)
+        mock_subproc = unittest.mock.MagicMock(return_value=unittest.mock.MagicMock(returncode=1))
+
+        with (
+            unittest.mock.patch.object(cli_module, "get_token", return_value="tok"),
+            unittest.mock.patch.object(cli_module, "get_viewer", return_value={"id": 42, "name": "nils"}),
+            unittest.mock.patch.object(
+                cli_module,
+                "get_watching_list",
+                return_value=[
+                    {
+                        "id": 1,
+                        "mediaId": 100,
+                        "progress": 0,
+                        "media": {
+                            "title": {"english": "Only Show", "romaji": "Only Show"},
+                            "episodes": 12,
+                        },
+                    }
+                ],
+            ),
+            unittest.mock.patch.object(cli_module, "compute_prequel_offset", return_value=None),
+            unittest.mock.patch("ani_cli_sync.subtitles.resolve_stream_info", mock_resolve),
+            unittest.mock.patch.object(cli_module, "update_progress"),
+            unittest.mock.patch.object(cli_module.subprocess, "run", mock_subproc),
+            unittest.mock.patch.object(cli_module, "prepare_menu_env", return_value={"PATH": "/usr/bin"}),
+            unittest.mock.patch.object(cli_module.time, "time", side_effect=[0.0, 1.0]),
+        ):
+            cli_module.cmd_watch(query="Only Show")
+
+        self.assertEqual(mock_resolve.call_count, 1)
+
+    def test_cmd_watch_native_fallback_keeps_alternate_title_strict(self):
+        import ani_cli_sync.cli as cli_module
+
+        english_title = "Harem in the Labyrinth of Another World"
+        mock_resolve = unittest.mock.MagicMock(return_value=None)
+        mock_menu_env = unittest.mock.MagicMock(return_value={"PATH": "/usr/bin"})
+        mock_subproc = unittest.mock.MagicMock(return_value=unittest.mock.MagicMock(returncode=1))
+
+        with (
+            unittest.mock.patch.object(cli_module, "get_token", return_value="tok"),
+            unittest.mock.patch.object(cli_module, "get_viewer", return_value={"id": 42, "name": "nils"}),
+            unittest.mock.patch.object(
+                cli_module,
+                "get_watching_list",
+                return_value=[
+                    {
+                        "id": 1,
+                        "mediaId": 100,
+                        "progress": 0,
+                        "media": {
+                            "title": {
+                                "english": english_title,
+                                "romaji": "Isekai Meikyuu de Harem wo",
+                            },
+                            "episodes": 12,
+                        },
+                    }
+                ],
+            ),
+            unittest.mock.patch.object(cli_module, "compute_prequel_offset", return_value=None),
+            unittest.mock.patch("ani_cli_sync.subtitles.resolve_stream_info", mock_resolve),
+            unittest.mock.patch.object(cli_module, "update_progress"),
+            unittest.mock.patch.object(cli_module.subprocess, "run", mock_subproc),
+            unittest.mock.patch.object(cli_module, "prepare_menu_env", mock_menu_env),
+            unittest.mock.patch.object(cli_module.time, "time", side_effect=[0.0, 1.0]),
+        ):
+            cli_module.cmd_watch(query="Isekai Meikyuu de Harem wo")
+
+        self.assertEqual(mock_resolve.call_count, 2)
+        mock_menu_env.assert_called_once_with(
+            target_title=english_title,
+            uncensored=True,
+            strict_target_title=True,
+        )
+        self.assertEqual(mock_subproc.call_args.args[0][-1], english_title)
+
     def test_cmd_watch_no_sub_fallback(self):
         import ani_cli_sync.cli as cli_module
 
