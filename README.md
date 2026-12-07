@@ -123,6 +123,26 @@ ani-cli-sync frieren
 ani-cli-sync "Cyberpunk: Edgerunners" -q 1080p --dub
 ```
 
+### MPV and NVIDIA RTX Video
+
+`ani-cli-sync` launches MPV and uses MPV's normal per-user configuration. For
+Windows MPV 0.42 or newer, RTX Video Super Resolution and RTX Video HDR can be
+enabled through the D3D11 video filter in `%APPDATA%\mpv\mpv.conf`:
+
+```text
+vo=gpu
+gpu-api=d3d11
+vf=d3d11vpp=scaling-mode=nvidia:scale=2:format=x2bgr10:nvidia-true-hdr
+```
+
+This uses a fixed 2× scale for RTX Super Resolution. An RTX GPU, current NVIDIA
+drivers, and the RTX Video settings in NVIDIA App are required; RTX HDR also
+requires Windows HDR. These are MPV settings, not `ani-cli-sync` options.
+
+For playback diagnostics, MPV can log to a file with `log-file` and
+`msg-level=all=debug`. Debug logs may contain signed stream URLs; redact them
+before sharing.
+
 ### View Active Watchlist
 
 ```bash

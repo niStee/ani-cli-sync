@@ -132,7 +132,7 @@ class TestStreamInfoResolution(unittest.TestCase):
             "Checking dependencies...\n"
             "hianime.at links fetched\n"
             "All links:\n"
-            "1080 >https://stream.example/1080/index.m3u8\n"
+            "1080 >https://stream.example/1080/index.m3u8|https://media.example/|https://origin.example|1||\n"
             "Selected link:\n"
             "https://stream.example/1080/index.m3u8\n"
             "Subtitles:\n"
@@ -147,11 +147,50 @@ class TestStreamInfoResolution(unittest.TestCase):
         info = resolve_stream_info("Slime S4", 15)
         self.assertIsNotNone(info)
         self.assertEqual(info.video_link, "https://stream.example/1080/index.m3u8")
-        self.assertEqual(info.referrer, "https://zokoanime.video/")
+        self.assertEqual(info.referrer, "https://media.example/")
+        self.assertEqual(info.origin, "https://origin.example")
         self.assertEqual(len(info.subtitles), 2)
         self.assertEqual(info.subtitles[0]["lang"], "en")
         self.assertEqual(info.intro_skip, (107.0, 197.0))
         self.assertEqual(info.outro_skip, (1345.0, 1435.0))
+
+    @patch("ani_cli_sync.subtitles.subprocess.run")
+    def test_resolve_stream_info_without_optional_json_metadata(self, mock_run):
+        mock_run.return_value = MagicMock(
+            returncode=0,
+            stdout=(
+                "All links:\n1080 >https://stream.example/1080/index.m3u8\n"
+                "Selected link:\nhttps://stream.example/1080/index.m3u8\n"
+                "Audio:\n\nSubtitles:\n\n"
+            ),
+        )
+
+        info = resolve_stream_info("Show", 1)
+
+        self.assertIsNotNone(info)
+        self.assertEqual(info.video_link, "https://stream.example/1080/index.m3u8")
+        self.assertEqual(info.referrer, "https://zokoanime.video/")
+        self.assertEqual(info.origin, "https://zokoanime.video")
+        self.assertEqual(info.subtitles, [])
+        self.assertIsNone(info.intro_skip)
+        self.assertIsNone(info.outro_skip)
+
+    @patch("ani_cli_sync.subtitles.subprocess.run")
+    def test_resolve_stream_info_ignores_invalid_provider_headers(self, mock_run):
+        mock_run.return_value = MagicMock(
+            returncode=0,
+            stdout=(
+                "All links:\n"
+                "1080 >https://stream.example/1080/index.m3u8|javascript:bad|javascript:bad|1||\n"
+                "Selected link:\nhttps://stream.example/1080/index.m3u8\n"
+            ),
+        )
+
+        info = resolve_stream_info("Show", 1)
+
+        self.assertIsNotNone(info)
+        self.assertEqual(info.referrer, "https://zokoanime.video/")
+        self.assertEqual(info.origin, "https://zokoanime.video")
 
     @patch("ani_cli_sync.subtitles.subprocess.run")
     def test_resolve_stream_info_failure(self, mock_run):
@@ -212,6 +251,7 @@ class TestMPVCommandBuilder(unittest.TestCase):
             subtitles=[],
             intro_skip=(107.0, 197.0),
             outro_skip=(1345.0, 1435.0),
+            origin="https://stream.example",
         )
         plan = SubtitlePlan(
             sub_files=[
@@ -225,6 +265,7 @@ class TestMPVCommandBuilder(unittest.TestCase):
         cmd = build_mpv_command(info, plan, "Slime Season 4", 15)
         self.assertEqual(cmd[0], "mpv")
         self.assertIn("--referrer=https://zokoanime.video/", cmd)
+        self.assertIn("--http-header-fields=Origin: https://stream.example", cmd)
         self.assertIn("--sub-file=/cache/de.vtt", cmd)
         self.assertIn("--sub-file=/cache/zh-pinyin.vtt", cmd)
         self.assertIn("--sub-file=https://stream.example/subs/en.vtt", cmd)
@@ -246,6 +287,7 @@ class TestMPVCommandBuilder(unittest.TestCase):
         plan = SubtitlePlan(sub_files=["/cache/de.vtt"], sid=1, secondary_sid=0)
         cmd = build_mpv_command(info, plan, "AoT", 1)
         self.assertFalse(any(a.startswith("--sub-delay") for a in cmd))
+        self.assertIn("--http-header-fields=Origin: https://zokoanime.video", cmd)
 
     def test_build_mpv_command_omits_secondary_sid_when_zero(self):
         info = StreamInfo(
