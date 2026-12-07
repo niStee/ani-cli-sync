@@ -84,6 +84,7 @@ class StreamInfo:
     subtitles: list[dict[str, Any]] = field(default_factory=list)
     intro_skip: tuple[float, float] | None = None
     outro_skip: tuple[float, float] | None = None
+    origin: str | None = None
 
 
 @dataclass
@@ -91,6 +92,22 @@ class SubtitlePlan:
     sub_files: list[str] = field(default_factory=list)
     sid: int = 1
     secondary_sid: int = 2
+
+
+def _http_origin(url: str) -> str | None:
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        hostname = parsed.hostname
+    except ValueError:
+        return None
+    if (
+        parsed.scheme not in ("http", "https")
+        or not hostname
+        or parsed.username is not None
+        or parsed.password is not None
+    ):
+        return None
+    return f"{parsed.scheme}://{parsed.netloc}"
 
 
 _RUBY_RT_RE = re.compile(r"<rt\b[^>]*>.*?</rt>", re.IGNORECASE | re.DOTALL)
@@ -248,6 +265,23 @@ def resolve_stream_info(
             return None
         video_link = video_match.group(1).strip()
 
+        referrer = "https://zokoanime.video/"
+        origin = None
+        links_match = re.search(
+            r"All links:\s*\n(.*?)\nSelected link:", output, re.DOTALL
+        )
+        if links_match:
+            for link in links_match.group(1).splitlines():
+                if video_link not in link:
+                    continue
+                fields = link.split("|")
+                if len(fields) >= 3:
+                    candidate_referrer = fields[1].strip()
+                    if _http_origin(candidate_referrer):
+                        referrer = candidate_referrer
+                    origin = _http_origin(fields[2].strip())
+                break
+
         json_match = re.search(r"JSON:\s*(\{.*\})", output, re.DOTALL)
         json_data: dict[str, Any] = {}
         if json_match:
@@ -260,9 +294,8 @@ def resolve_stream_info(
                     json_data = parsed_json
 
         subtitles = json_data.get("subtitles") or []
-        refr = "https://zokoanime.video/"
-        if "download_url" in json_data:
-            refr = "https://zokoanime.video/"
+        if not origin:
+            origin = _http_origin(referrer)
 
         intro_skip = None
         outro_skip = None
@@ -289,10 +322,11 @@ def resolve_stream_info(
 
         return StreamInfo(
             video_link=video_link,
-            referrer=refr,
+            referrer=referrer,
             subtitles=subtitles,
             intro_skip=intro_skip,
             outro_skip=outro_skip,
+            origin=origin,
         )
     except Exception as e:  # noqa: BLE001 - stream resolution must not crash caller
         logger.debug("Failed to resolve stream info: %s", e)
@@ -1095,6 +1129,9 @@ def build_mpv_command(
         "mpv",
         f"--referrer={stream_info.referrer}",
     ]
+    origin = stream_info.origin or _http_origin(stream_info.referrer)
+    if origin:
+        cmd.append(f"--http-header-fields=Origin: {origin}")
     for sub_path in plan.sub_files:
         cmd.append(f"--sub-file={sub_path}")
     if plan.sid:
