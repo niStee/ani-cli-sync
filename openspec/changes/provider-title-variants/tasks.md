@@ -1,0 +1,6 @@
+# Tasks
+
+- [x] 1.1 (tier: mid) Add positive and negative tests in `tests/test_menu.py` and `tests/test_cli.py`: an exact English title wins over a Romaji prefix that names another season; a single-title call keeps the legacy substring result; the embedded helper selects identically for multiple titles; managed playback passes the variants to both the resolver and the native fallback. Confirm the new tests fail before implementation.
+- [x] 1.2 (tier: mid) Implement multi-title matching in the selector and embedded helper, carry the variants through the menu environment and stream resolver, and pass the AniList English title from managed playback except when a static search override is active. Prove with `PYTHONPATH=src python3 -m unittest tests.test_menu tests.test_cli tests.test_subtitles`.
+- [x] 1.3 (tier: mid) Run sensitivity probes: ignore the alternate titles and confirm the season-safe selection test fails; drop the helper environment propagation and confirm the embedded-helper parity test fails; restore both and confirm green.
+- [x] 1.4 (tier: low) Run the full suite, `python3 scripts/ruff_count_ratchet.py`, and `openspec validate provider-title-variants --strict`; confirm `git diff --check` is clean.

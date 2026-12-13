@@ -203,6 +203,25 @@ class TestStreamInfoResolution(unittest.TestCase):
         called_env = mock_run.call_args[1].get("env", {})
         self.assertEqual(called_env.get("ANI_CLI_SYNC_UNCENSORED"), "0")
 
+    @patch("ani_cli_sync.subtitles.subprocess.run")
+    def test_resolve_stream_info_target_titles_env(self, mock_run):
+        mock_output = (
+            "Selected link:\nhttps://stream.example/1080/index.m3u8\n"
+            'JSON:{"subtitles":[]}\n'
+        )
+        mock_run.return_value = MagicMock(returncode=0, stdout=mock_output)
+
+        resolve_stream_info(
+            "Kusuriya no Hitorigoto",
+            12,
+            target_titles=["The Apothecary Diaries"],
+        )
+        called_env = mock_run.call_args[1].get("env", {})
+        self.assertEqual(
+            called_env.get("ANI_CLI_SYNC_TARGET_TITLES"),
+            "The Apothecary Diaries",
+        )
+
 
 class TestMPVCommandBuilder(unittest.TestCase):
     def test_build_mpv_command(self):
@@ -679,11 +698,21 @@ class TestSubtitleTranslationAndPlanning(unittest.TestCase):
         from ani_cli_sync.subtitles import prefetch_next_episode
 
         prefetch_next_episode(
-            "Show", 2, primary_lang="de", secondary_lang=None, uncensored=True
+            "Show",
+            2,
+            primary_lang="de",
+            secondary_lang=None,
+            uncensored=True,
+            target_titles=["Show Alt"],
         )
 
         mock_resolve.assert_called_once_with(
-            "Show", 2, quality=None, dub=False, uncensored=True
+            "Show",
+            2,
+            quality=None,
+            dub=False,
+            uncensored=True,
+            target_titles=["Show Alt"],
         )
         mock_prepare.assert_called_once()
         self.assertEqual(mock_prepare.call_args[1]["primary_lang"], "de")
