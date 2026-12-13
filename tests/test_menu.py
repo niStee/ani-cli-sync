@@ -161,8 +161,14 @@ class TestMenuHelperEnvironment(unittest.TestCase):
             self.assertEqual(env["ANI_CLI_SYNC_TARGET_TITLES"], "The Apothecary Diaries")
 
     def test_helper_script_reads_target_titles_from_environment(self):
-        import subprocess
+        # Run the generated helper in-process: it is a plain Python script whose
+        # main() reads the environment and stdin, so no child process is needed.
+        # (A subprocess spawn here also tripped the Codacy security scan.)
+        import contextlib
+        import io
+        import runpy
         import sys
+        from unittest import mock
 
         lines = [
             "1 The Apothecary Diaries",
@@ -179,15 +185,14 @@ class TestMenuHelperEnvironment(unittest.TestCase):
                 cache_dir=cache_dir,
                 target_titles=["The Apothecary Diaries"],
             )
-            result = subprocess.run(
-                [sys.executable, str(script_path)],
-                input="\n".join(lines) + "\n",
-                text=True,
-                capture_output=True,
-                env=env,
-                check=True,
-            )
-            self.assertEqual(result.stdout.strip(), "1 The Apothecary Diaries")
+            stdout = io.StringIO()
+            with (
+                mock.patch.dict(os.environ, env, clear=True),
+                mock.patch.object(sys, "stdin", io.StringIO("\n".join(lines) + "\n")),
+                contextlib.redirect_stdout(stdout),
+            ):
+                runpy.run_path(str(script_path), run_name="__main__")
+            self.assertEqual(stdout.getvalue().strip(), "1 The Apothecary Diaries")
 
 
 class TestEmbeddedSelectorEquivalence(unittest.TestCase):
