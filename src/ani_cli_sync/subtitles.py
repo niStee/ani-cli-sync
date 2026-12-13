@@ -210,6 +210,7 @@ def resolve_stream_info(
     quality: str | None = None,
     dub: bool = False,
     uncensored: bool | None = None,
+    target_titles: list[str] | None = None,
 ) -> StreamInfo | None:
     """Extract stream links, referrer, subtitles, and skip times using ani-cli debug mode."""
     if uncensored is None:
@@ -219,7 +220,11 @@ def resolve_stream_info(
             "yes",
         )
 
-    env = prepare_menu_env(target_title=search_arg, uncensored=uncensored)
+    env = prepare_menu_env(
+        target_title=search_arg,
+        uncensored=uncensored,
+        target_titles=target_titles,
+    )
     env["ANI_CLI_PLAYER"] = "debug"
     cmd = ["ani-cli", "-e", str(ep_no), search_arg]
     if dub:
@@ -1048,6 +1053,7 @@ def prefetch_next_episode(
     api_base: str = DEFAULT_API_BASE,
     model: str | None = None,
     uncensored: bool | None = None,
+    target_titles: list[str] | None = None,
 ) -> None:
     """Pre-fetch and pre-translate the next episode's subtitles in the background."""
     if uncensored is None:
@@ -1058,7 +1064,12 @@ def prefetch_next_episode(
         )
     try:
         next_info = resolve_stream_info(
-            anime_title, ep_no, quality=quality, dub=dub, uncensored=uncensored
+            anime_title,
+            ep_no,
+            quality=quality,
+            dub=dub,
+            uncensored=uncensored,
+            target_titles=target_titles,
         )
         if next_info:
             prepare_subtitles(

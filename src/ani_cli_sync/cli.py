@@ -1268,12 +1268,19 @@ def cmd_watch(
     # search) instead of a title guess, and it needs no extra request.
     anilist_duration_minutes = media_duration_minutes.get(media_id)
 
-    # Extract search query (prefer romaji or english)
-    title_search = display_part.split("] ")[1].split(" | ")[0]
-    if " | " in display_part:
-        romaji = display_part.split(" | ")[1]
-        if romaji:
-            title_search = romaji
+    # Extract search query (prefer romaji or english). Keep the distinct English
+    # title as an alternate menu target: provider listings can show the English
+    # name while the Romaji title only prefixes a different season.
+    title_part = display_part.split("] ", 1)[1]
+    english_title, _, romaji_title = title_part.partition(" | ")
+    english_title = english_title.strip()
+    romaji_title = romaji_title.strip()
+    title_search = romaji_title or english_title
+    alternate_title = (
+        english_title
+        if english_title and english_title.casefold() != title_search.casefold()
+        else None
+    )
 
     curr_ep_to_play = next_ep
     while True:
@@ -1292,6 +1299,12 @@ def cmd_watch(
             curr_ep_to_play,
             computed_offset=computed_offset,
         )
+
+        # A static search override already pins the provider entry; widening it
+        # with AniList title variants could select a different season.
+        provider_titles = None
+        if search_arg == title_search and alternate_title:
+            provider_titles = [title_search, alternate_title]
 
         stream_info = None
         if not no_sub_fallback and not dub:
@@ -1312,6 +1325,7 @@ def cmd_watch(
                     quality=quality,
                     dub=dub,
                     uncensored=uncensored,
+                    target_titles=provider_titles,
                 )
                 if not stream_info and ep_arg != curr_ep_to_play:
                     print(
@@ -1324,6 +1338,7 @@ def cmd_watch(
                         quality=quality,
                         dub=dub,
                         uncensored=uncensored,
+                        target_titles=provider_titles,
                     )
                     if stream_info:
                         ep_arg = curr_ep_to_play
@@ -1360,6 +1375,7 @@ def cmd_watch(
                                 "quality": quality,
                                 "dub": dub,
                                 "uncensored": uncensored,
+                                "target_titles": provider_titles,
                             },
                             daemon=True,
                         ).start()
@@ -1369,7 +1385,11 @@ def cmd_watch(
 
         if not stream_info:
             print(f"\n▶ Launching ani-cli for '{search_arg}' Episode {ep_arg}...")
-            menu_env = prepare_menu_env(target_title=search_arg, uncensored=uncensored)
+            menu_env = prepare_menu_env(
+                target_title=search_arg,
+                uncensored=uncensored,
+                target_titles=provider_titles,
+            )
             cmd = ["ani-cli", "--exit-after-play"]
             if skip_intro:
                 cmd.append("--skip")
@@ -1493,6 +1513,11 @@ def cmd_watch(
             total_eps = sequel_total
             total_eps_str = sequel_total_display
             title_search = sequel_rom or sequel_eng
+            alternate_title = (
+                sequel_eng
+                if sequel_eng and sequel_eng.casefold() != title_search.casefold()
+                else None
+            )
             display_part = f"[00/{total_eps_str}] {sequel_eng} | {sequel_rom}"
             curr_ep_to_play = start_ep
             # Replace, never inherit: a missing or invalid sequel duration makes the

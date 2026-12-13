@@ -24,6 +24,7 @@ def select_candidate(
     lines: list[str],
     target_title: str | None = None,
     uncensored: bool = True,
+    target_titles: list[str] | None = None,
 ) -> str | None:
     """Select the best candidate line from an ani-cli menu listing.
 
@@ -31,6 +32,9 @@ def select_candidate(
         lines: List of candidate lines output by ani-cli menu (e.g. "1 High School DxD").
         target_title: Optional title of the anime to match against.
         uncensored: Whether to prioritize uncensored/AT-X/Blu-ray cuts.
+        target_titles: Additional titles for the same entry, such as the AniList
+            English title. An exact match on any title wins over a substring
+            match on another title.
 
     Returns:
         The full selected line or None if lines is empty.
@@ -52,15 +56,24 @@ def select_candidate(
         return None
 
     matched = candidates
-    if target_title:
-        clean_target = clean_title(target_title)
-        # 1. Exact match on normalized title
-        exact = [c for c in candidates if clean_title(c[1]) == clean_target]
+    clean_targets: list[str] = []
+    for title in (target_title, *(target_titles or [])):
+        if not title:
+            continue
+        cleaned = clean_title(title)
+        if cleaned and cleaned not in clean_targets:
+            clean_targets.append(cleaned)
+
+    if clean_targets:
+        # 1. Exact match on any normalized title. The AniList English title can
+        # name the selected season exactly while the Romaji title only prefixes
+        # a different season, so exact must win across all titles.
+        exact = [c for c in candidates if clean_title(c[1]) in clean_targets]
         if exact:
             matched = exact
         else:
-            # 2. Substring match on normalized title
-            sub = [c for c in candidates if clean_target in clean_title(c[1])]
+            # 2. Substring match on any normalized title
+            sub = [c for c in candidates if any(t in clean_title(c[1]) for t in clean_targets)]
             if sub:
                 matched = sub
             else:
@@ -104,7 +117,7 @@ def clean_title(title: str) -> str:
     cleaned = re.sub(r"[^\\w\\s-]", "", cleaned)
     return re.sub(r"\\s+", " ", cleaned).strip().lower()
 
-def select_candidate(lines, target_title=None, uncensored=True):
+def select_candidate(lines, target_title=None, uncensored=True, target_titles=None):
     non_empty = [l.strip() for l in lines if l.strip()]
     if not non_empty:
         return None
@@ -121,13 +134,20 @@ def select_candidate(lines, target_title=None, uncensored=True):
         return None
 
     matched = candidates
-    if target_title:
-        clean_target = clean_title(target_title)
-        exact = [c for c in candidates if clean_title(c[1]) == clean_target]
+    clean_targets = []
+    for title in (target_title, *(target_titles or [])):
+        if not title:
+            continue
+        cleaned = clean_title(title)
+        if cleaned and cleaned not in clean_targets:
+            clean_targets.append(cleaned)
+
+    if clean_targets:
+        exact = [c for c in candidates if clean_title(c[1]) in clean_targets]
         if exact:
             matched = exact
         else:
-            sub = [c for c in candidates if clean_target in clean_title(c[1])]
+            sub = [c for c in candidates if any(t in clean_title(c[1]) for t in clean_targets)]
             if sub:
                 matched = sub
             else:
@@ -154,9 +174,19 @@ def select_candidate(lines, target_title=None, uncensored=True):
 
 def main():
     target = os.environ.get("ANI_CLI_SYNC_TARGET_TITLE")
+    extra_titles = [
+        title.strip()
+        for title in os.environ.get("ANI_CLI_SYNC_TARGET_TITLES", "").splitlines()
+        if title.strip()
+    ]
     uncensored = os.environ.get("ANI_CLI_SYNC_UNCENSORED", "1").lower() in ("1", "true", "yes")
     lines = sys.stdin.read().splitlines()
-    selected = select_candidate(lines, target_title=target, uncensored=uncensored)
+    selected = select_candidate(
+        lines,
+        target_title=target,
+        uncensored=uncensored,
+        target_titles=extra_titles,
+    )
     if selected:
         print(selected)
 
@@ -197,6 +227,7 @@ def prepare_menu_env(
     uncensored: bool = True,
     base_env: dict[str, str] | None = None,
     cache_dir: Path | None = None,
+    target_titles: list[str] | None = None,
 ) -> dict[str, str]:
     """Prepare environment variables for running ani-cli with automated menu selection."""
     env = dict(base_env or os.environ)
@@ -206,6 +237,9 @@ def prepare_menu_env(
     env["ANI_CLI_SYNC_UNCENSORED"] = "1" if uncensored else "0"
     if target_title:
         env["ANI_CLI_SYNC_TARGET_TITLE"] = target_title
+    extra_titles = [title for title in (target_titles or []) if title]
+    if extra_titles:
+        env["ANI_CLI_SYNC_TARGET_TITLES"] = "\n".join(extra_titles)
 
     current_path = env.get("PATH", "")
     bin_dir_str = str(bin_dir)
@@ -218,9 +252,19 @@ def prepare_menu_env(
 def main() -> None:
     """CLI entrypoint when invoked as a standalone menu selector."""
     target = os.environ.get("ANI_CLI_SYNC_TARGET_TITLE")
+    extra_titles = [
+        title.strip()
+        for title in os.environ.get("ANI_CLI_SYNC_TARGET_TITLES", "").splitlines()
+        if title.strip()
+    ]
     uncensored = os.environ.get("ANI_CLI_SYNC_UNCENSORED", "1").lower() in ("1", "true", "yes")
     lines = sys.stdin.read().splitlines()
-    selected = select_candidate(lines, target_title=target, uncensored=uncensored)
+    selected = select_candidate(
+        lines,
+        target_title=target,
+        uncensored=uncensored,
+        target_titles=extra_titles,
+    )
     if selected:
         print(selected)
 

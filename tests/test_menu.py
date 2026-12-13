@@ -91,6 +91,34 @@ class TestMenuSelector(unittest.TestCase):
         self.assertIsNone(select_candidate([]))
         self.assertEqual(select_candidate(["1 Solo Leveling"]), "1 Solo Leveling")
 
+    def test_exact_alternate_title_beats_romaji_season_prefix(self):
+        # The Romaji title only prefixes a different season; the AniList English
+        # title exactly names the selected season and must win.
+        lines = [
+            "1 The Apothecary Diaries",
+            "2 The Apothecary Diaries Season 2",
+            "3 The Apothecary Diaries Season 3",
+            "4 The Apothecary Diaries: The Late Lady's Treasure",
+            "5 Kusuriya no Hitorigoto 3rd Season Part 2",
+            "6 Maomao no Hitorigoto",
+        ]
+        selected = select_candidate(
+            lines,
+            target_title="Kusuriya no Hitorigoto",
+            uncensored=True,
+            target_titles=["The Apothecary Diaries"],
+        )
+        self.assertEqual(selected, "1 The Apothecary Diaries")
+
+    def test_single_title_call_keeps_legacy_substring_result(self):
+        lines = [
+            "1 The Apothecary Diaries",
+            "2 The Apothecary Diaries Season 2",
+            "5 Kusuriya no Hitorigoto 3rd Season Part 2",
+        ]
+        selected = select_candidate(lines, target_title="Kusuriya no Hitorigoto", uncensored=True)
+        self.assertEqual(selected, "5 Kusuriya no Hitorigoto 3rd Season Part 2")
+
 
 class TestMenuHelperEnvironment(unittest.TestCase):
     def test_ensure_menu_helper(self):
@@ -118,6 +146,53 @@ class TestMenuHelperEnvironment(unittest.TestCase):
             self.assertEqual(env["ANI_CLI_SYNC_TARGET_TITLE"], "High School DxD")
             self.assertEqual(env["ANI_CLI_SYNC_UNCENSORED"], "1")
             self.assertTrue(env["PATH"].startswith(str(cache_dir)))
+            self.assertNotIn("ANI_CLI_SYNC_TARGET_TITLES", env)
+
+    def test_prepare_menu_env_carries_target_titles(self):
+        with tempfile.TemporaryDirectory() as td:
+            cache_dir = Path(td)
+            env = prepare_menu_env(
+                target_title="Kusuriya no Hitorigoto",
+                uncensored=True,
+                base_env={"PATH": "/usr/bin:/bin"},
+                cache_dir=cache_dir,
+                target_titles=["The Apothecary Diaries"],
+            )
+            self.assertEqual(env["ANI_CLI_SYNC_TARGET_TITLES"], "The Apothecary Diaries")
+
+    def test_helper_script_reads_target_titles_from_environment(self):
+        # Run the generated helper in-process: it is a plain Python script whose
+        # main() reads the environment and stdin, so no child process is needed.
+        # (A subprocess spawn here also tripped the Codacy security scan.)
+        import contextlib
+        import io
+        import runpy
+        import sys
+        from unittest import mock
+
+        lines = [
+            "1 The Apothecary Diaries",
+            "2 The Apothecary Diaries Season 2",
+            "5 Kusuriya no Hitorigoto 3rd Season Part 2",
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            cache_dir = Path(td)
+            script_path, _ = ensure_menu_helper(cache_dir)
+            env = prepare_menu_env(
+                target_title="Kusuriya no Hitorigoto",
+                uncensored=True,
+                base_env={"PATH": "/usr/bin:/bin"},
+                cache_dir=cache_dir,
+                target_titles=["The Apothecary Diaries"],
+            )
+            stdout = io.StringIO()
+            with (
+                mock.patch.dict(os.environ, env, clear=True),
+                mock.patch.object(sys, "stdin", io.StringIO("\n".join(lines) + "\n")),
+                contextlib.redirect_stdout(stdout),
+            ):
+                runpy.run_path(str(script_path), run_name="__main__")
+            self.assertEqual(stdout.getvalue().strip(), "1 The Apothecary Diaries")
 
 
 class TestEmbeddedSelectorEquivalence(unittest.TestCase):
@@ -178,6 +253,44 @@ class TestEmbeddedSelectorEquivalence(unittest.TestCase):
                             embedded_select(lines, target_title=target, uncensored=uncensored),
                             select_candidate(lines, target_title=target, uncensored=uncensored),
                         )
+
+    def test_embedded_helper_matches_module_selector_for_target_titles(self):
+        from ani_cli_sync.menu import _HELPER_SCRIPT_CODE, select_candidate
+
+        namespace: dict = {}
+        exec(_HELPER_SCRIPT_CODE, namespace)  # noqa: S102 - executing the shipped helper source is the point of this parity test
+        embedded_select = namespace["select_candidate"]
+
+        cases = [
+            (
+                [
+                    "1 The Apothecary Diaries",
+                    "2 The Apothecary Diaries Season 2",
+                    "5 Kusuriya no Hitorigoto 3rd Season Part 2",
+                ],
+                "Kusuriya no Hitorigoto",
+                ["The Apothecary Diaries"],
+            ),
+            (["1 High School DxD", "2 High School DxD (Uncensored)"], "High School DxD", []),
+            (["1 Show", "2 Show Season 2"], "Show", ["Show Season 2"]),
+        ]
+        for lines, target, extras in cases:
+            for uncensored in (True, False):
+                with self.subTest(lines=lines, target=target, extras=extras, uncensored=uncensored):
+                    self.assertEqual(
+                        embedded_select(
+                            lines,
+                            target_title=target,
+                            uncensored=uncensored,
+                            target_titles=extras,
+                        ),
+                        select_candidate(
+                            lines,
+                            target_title=target,
+                            uncensored=uncensored,
+                            target_titles=extras,
+                        ),
+                    )
 
 
 class TestSubstringGroupSelection(unittest.TestCase):

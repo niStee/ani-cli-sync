@@ -1288,6 +1288,55 @@ class TestSequelHelpers(unittest.TestCase):
         called_env = mock_subproc.call_args[1].get("env", {})
         self.assertEqual(called_env.get("ANI_CLI_SYNC_UNCENSORED"), "1")
 
+    def test_cmd_watch_passes_english_title_variant_to_provider_menu(self):
+        import ani_cli_sync.cli as cli_module
+
+        mock_subproc = unittest.mock.MagicMock(return_value=unittest.mock.MagicMock(returncode=0))
+        mock_resolve = unittest.mock.MagicMock(return_value=None)
+
+        variants = ["Kusuriya no Hitorigoto", "The Apothecary Diaries"]
+        with (
+            unittest.mock.patch.object(cli_module, "get_token", return_value="tok"),
+            unittest.mock.patch.object(cli_module, "get_viewer", return_value={"id": 42, "name": "nils"}),
+            unittest.mock.patch.object(
+                cli_module,
+                "get_watching_list",
+                return_value=[
+                    {
+                        "id": 1,
+                        "mediaId": 999123,
+                        "progress": 11,
+                        "media": {
+                            "id": 999123,
+                            "title": {
+                                "english": "The Apothecary Diaries",
+                                "romaji": "Kusuriya no Hitorigoto",
+                            },
+                            "episodes": 24,
+                        },
+                    }
+                ],
+            ),
+            unittest.mock.patch("ani_cli_sync.subtitles.resolve_stream_info", mock_resolve),
+            unittest.mock.patch.object(cli_module, "compute_prequel_offset", return_value=0),
+            unittest.mock.patch.object(cli_module, "update_progress"),
+            unittest.mock.patch.object(cli_module.subprocess, "run", mock_subproc),
+            unittest.mock.patch.object(
+                cli_module, "prepare_menu_env", return_value={"PATH": "/home/test/.local/bin"}
+            ) as mock_menu_env,
+            unittest.mock.patch("builtins.input", return_value="q"),
+            unittest.mock.patch.object(cli_module.time, "time", side_effect=[0.0, 700.0]),
+        ):
+            cli_module.cmd_watch(query="The Apothecary Diaries")
+
+        self.assertTrue(mock_resolve.called)
+        self.assertEqual(mock_resolve.call_args[1].get("target_titles"), variants)
+        mock_menu_env.assert_called_once_with(
+            target_title="Kusuriya no Hitorigoto",
+            uncensored=True,
+            target_titles=variants,
+        )
+
     def test_cli_uncensored_args(self):
         import ani_cli_sync.cli as cli_module
 
